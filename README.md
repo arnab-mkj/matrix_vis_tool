@@ -74,47 +74,7 @@ To perform actual matrix calculations, you'll need to run the Python Flask backe
 3.  Update the `backendURL` variable if necessary (it's currently commented out but would be something like `const backendURL = 'http://127.0.0.1:5000/calculate_eigen';`). Ensure this URL matches your Flask endpoint.
 4.  Refresh `matrix_visualizer.html` in your browser. Now, clicking "Calculate & Visualize" will send requests to your running Python backend.
 
-## Project Structure (Example)
-/matrix-visualizer-project/
-|-- matrix_visualizer.html # Main frontend file (HTML, CSS, JavaScript)
-|-- matrix_visualization.py # Python Flask backend application
-|-- complex_matrix.py # (Optional) Custom Python library for complex numbers/matrices
-|-- README.md # This file
 
-## How It Works (High-Level)
-
-1.  **User Interaction:** The user selects a matrix size and inputs values into the matrix table. Expressions like `sqrt(2)` or `1+2i` are allowed.
-2.  **Frontend Processing (JavaScript):**
-    *   When "Calculate & Visualize" is clicked, the `getMatrixFromInput()` function reads the values.
-    *   The `evaluateExpression()` function parses each input cell, converting strings with math functions or complex notation into numbers or structured complex objects (e.g., `{real: 1, imag: 2}`).
-    *   The `inputMatrix` global variable is updated with these parsed values (primarily real parts are used for the visualization matrix itself).
-    *   The raw matrix data (preserving complex objects) is prepared for the backend.
-3.  **Backend Communication (if `useMock` is `false`):**
-    *   An asynchronous `fetch` request is made to the Python backend endpoint (e.g., `/calculate_eigen`).
-    *   The matrix data (and its size) is sent as JSON in the request body.
-4.  **Backend Processing (Python/Flask):**
-    *   The Flask endpoint receives the JSON data.
-    *   The matrix data is parsed. Complex numbers sent as `{real: ..., imag: ...}` are converted to Python's `complex` type.
-    *   NumPy (or the custom `complex_matrix.py` library) is used to:
-        *   Calculate the determinant.
-        *   Calculate eigenvalues and eigenvectors.
-    *   The results are formatted as JSON and sent back to the frontend.
-5.  **Displaying Results (JavaScript):**
-    *   The frontend receives the JSON response from the backend (or uses mock data).
-    *   The "Determinant" and "Eigenvalues & Eigenvectors" sections in the output panel are updated via `updateEigenResultsUI()`.
-    *   The `eigenData` global variable is populated.
-6.  **3D Visualization Rendering (JavaScript Canvas API):**
-    *   The `redraw()` function is called.
-    *   **View Matrix:** A 4x4 view matrix is created based on current mouse/button-controlled rotation (`viewRotationX`, `viewRotationY`) and zoom (`zoomLevel`). This matrix defines the camera's perspective.
-    *   **Model Matrix:** A 4x4 model matrix is created from the `inputMatrix` (using the real parts of the numbers for visualization). This matrix represents the transformation applied by the user's input.
-    *   **Transformations:**
-        *   `finalTransformMatrix = viewMatrix * modelMatrix`.
-        *   Points for axes, cube vertices, and grid lines are defined.
-        *   Original elements (axes, cube, grid) are transformed by `viewMatrix`.
-        *   Transformed elements are transformed by `finalTransformMatrix`.
-        *   Eigenvectors (real components) are scaled and transformed by `viewMatrix` (as they represent directions in world space).
-    *   **Projection:** `project3D()` converts 3D points (after transformation) into 2D screen coordinates, applying perspective.
-    *   **Drawing:** Functions like `drawLine3D()`, `drawAxes()`, `drawCube()`, `drawGrid()`, and `drawEigenvectors()` use the HTML5 Canvas 2D context (`ctx`) to draw lines and shapes based on the projected 2D coordinates.
 
 ## Technical Stack
 
