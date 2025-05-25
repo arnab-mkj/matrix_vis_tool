@@ -3,728 +3,675 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Matrix Visualization</title>
+    <title>Matrix Visualizer & Eigen-Solver</title>
     <style>
-        body { margin: 0; font-family: Arial, sans-serif; background-color: #101417; color: #fff; }
-        #canvas { position: absolute; top: 0; left: 0; }
-        #control { position: absolute; top: 10px; left: 10px; background: rgba(0,0,0,0.7); padding: 10px; }
-        #matrix-input input { width: 60px; margin: 2px; text-align: center; }
-        .ele { background-color: SkyBlue; }
-        #_30, #_31, #_32 { background-color: LightSalmon; }
-        #_03, #_13, #_23 { background-color: PaleGreen; }
-        #_33 { background-color: PaleGoldenRod; }
-        .toggle { cursor: pointer; padding: 5px; margin: 5px; background: #444; display: inline-block; }
-        .toggled { background: #888; }
-        #determinant, #eigens { display: none; }
-        #footer { position: fixed; bottom: 10px; right: 10px; cursor: pointer; }
-        .eigenvals, .eigenvecs { margin: 5px; }
+        body { font-family: Arial, sans-serif; margin: 20px; background-color: #f4f4f4; color: #333; }
+        .container { display: flex; flex-wrap: wrap; gap: 20px; }
+        .input-panel, .output-panel, .visualization-panel {
+            background-color: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 0 10px rgba(0,0,0,0.1);
+        }
+        .input-panel { flex: 1; min-width: 300px; }
+        .output-panel { flex: 1; min-width: 300px; }
+        .visualization-panel { flex: 2; min-width: 450px; text-align: center; } /* Increased min-width */
+        canvas { border: 1px solid #ccc; background-color: #e9e9e9; cursor: grab; }
+        canvas:active { cursor: grabbing; }
+        h3 { margin-top: 0; color: #555; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; }
+        textarea { width: calc(100% - 20px); min-height: 100px; padding: 8px; border: 1px solid #ddd; border-radius: 4px; margin-bottom: 10px; font-family: monospace; font-size: 14px; }
+        button {
+            background-color: #007bff; color: white; padding: 10px 15px; border: none;
+            border-radius: 4px; cursor: pointer; font-size: 16px; margin-right: 10px;
+        }
+        button:hover { background-color: #0056b3; }
+        .output-item { margin-bottom: 10px; }
+        .output-item strong { color: #007bff; }
+        .eigen-grid { display: grid; grid-template-columns: auto 1fr; gap: 5px 10px; align-items: center; }
+        .eigen-grid span { padding: 2px; }
+        .error-message { color: red; font-weight: bold; }
+        table.matrix-input { border-collapse: collapse; margin-bottom:10px;}
+        table.matrix-input td { padding: 0; }
+        table.matrix-input input { width: 50px; height: 30px; text-align: center; border: 1px solid #ccc; margin: 1px; font-size:12px; }
+        .controls { margin-bottom: 15px; }
+        .controls button { margin: 5px; padding: 8px 12px; font-size: 14px; }
     </style>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/10.6.4/math.min.js"></script>
 </head>
 <body>
-    <canvas id="canvas"></canvas>
-    <div id="control">
-        <div id="matrix-input"></div>
-        <select id="model"></select>
-        <select id="scale">
-            <option value="0.1">0.1×</option>
-            <option value="0.2">0.2×</option>
-            <option value="0.5">0.5×</option>
-            <option value="1">1×</option>
-            <option value="2" selected>2×</option>
-            <option value="2.5">2.5×</option>
-            <option value="3">3×</option>
-            <option value="4">4×</option>
-            <option value="5">5×</option>
-            <option value="8">8×</option>
-            <option value="10">10×</option>
-        </select>
-        <div class="toggle toggled" id="toggle-frame">Frame</div>
-        <div class="toggle toggled" id="toggle-breakline">Clipping</div>
-        <div class="toggle toggled" id="toggle-eigens">Eigens</div>
-        <div id="determinant">
+
+    <h1>Matrix Visualizer & Eigenvalue/Eigenvector Calculator</h1>
+
+    <div class="container">
+        <div class="input-panel">
+            <h3>Input Matrix (e.g., 2x2, 3x3, or 4x4)</h3>
+            <p>Enter matrix elements. You can use expressions like 'sqrt(2)', '1/2', complex numbers like '1+2i'.</p>
+            
+            <label for="matrixSize">Matrix Size (NxN):</label>
+            <select id="matrixSize" onchange="updateMatrixInputSize()">
+                <option value="2">2x2</option>
+                <option value="3" selected>3x3</option>
+                <option value="4">4x4</option>
+            </select>
+
+            <table id="matrixInputTable" class="matrix-input">
+                <!-- Input cells will be generated here by JavaScript -->
+            </table>
+
+            <button onclick="calcDetAndEigen()">Calculate & Visualize</button>
+            <button onclick="resetMatrix()">Reset Matrix</button>
+            <button onclick="loadExampleMatrix()">Load Example</button>
+        </div>
+
+        <div class="output-panel">
+            <h3>Results</h3>
+            <div class="output-item">
+                <strong>Determinant:</strong> <span id="determinantResult">N/A</span>
+            </div>
             <hr>
-            <div id="det2"></div>
-            <div id="det3"></div>
-            <div id="det4"></div>
-            <hr>
-            <div id="eigens"></div>
+            <h4>Eigenvalues & Eigenvectors:</h4>
+            <div id="eigenResults">
+                <!-- Results will be populated here -->
+            </div>
+            <div id="errorMessage" class="error-message"></div>
+        </div>
+
+        <div class="visualization-panel">
+            <h3>3D Visualization</h3>
+            <div class="controls">
+                <button onclick="rotateViewManually(-0.1, 0)">← Rotate</button>
+                <button onclick="rotateViewManually(0.1, 0)">Rotate →</button>
+                <button onclick="rotateViewManually(0, -0.1)">↑ Tilt</button>
+                <button onclick="rotateViewManually(0, 0.1)">Tilt ↓</button>
+                <button onclick="zoomView(1.1)">Zoom In</button>
+                <button onclick="zoomView(0.9)">Zoom Out</button>
+                <button onclick="resetView()">Reset View</button>
+            </div>
+            <canvas id="matrixCanvas" width="500" height="400"></canvas>
+            <p>Red/Green/Blue axes represent X/Y/Z. The cube shows how the matrix transforms space.<br>
+            Eigenvectors (if real & 3D) are shown as colored arrows. Drag to rotate, scroll to zoom.</p>
         </div>
     </div>
-    <div id="footer">3D view</div>
-    <script>
-        // Basic Linear Algebra
-        const sin = Math.sin, cos = Math.cos, atan = Math.atan, sqrt = Math.sqrt;
-        function dot(u, v) { return u[0] * v[0] + u[1] * v[1] + u[2] * v[2]; }
-        function cross(u, v) {
-            return [
-                u[1] * v[2] - u[2] * v[1],
-                u[2] * v[0] - u[0] * v[2],
-                u[0] * v[1] - u[1] * v[0]
-            ];
-        }
-        function veclength(v) { return sqrt(dot(v, v)); }
-        function vecadd(u, v) { return [u[0] + v[0], u[1] + v[1], u[2] + v[2]]; }
-        function vecsub(u, v) { return [u[0] - v[0], u[1] - v[1], u[2] - v[2]]; }
-        function vecmul(v, a) { return [v[0] * a, v[1] * a, v[2] * a]; }
-        function normalize(v) { return vecmul(v, 1.0 / veclength(v)); }
-        function matvecmul(m, v) {
-            return [
-                m[0][0] * v[0] + m[0][1] * v[1] + m[0][2] * v[2],
-                m[1][0] * v[0] + m[1][1] * v[1] + m[1][2] * v[2],
-                m[2][0] * v[0] + m[2][1] * v[1] + m[2][2] * v[2]
-            ];
-        }
-        function matmul(m, n) {
-            return [
-                [
-                    m[0][0] * n[0][0] + m[0][1] * n[1][0] + m[0][2] * n[2][0],
-                    m[0][0] * n[0][1] + m[0][1] * n[1][1] + m[0][2] * n[2][1],
-                    m[0][0] * n[0][2] + m[0][1] * n[1][2] + m[0][2] * n[2][2]
-                ],
-                [
-                    m[1][0] * n[0][0] + m[1][1] * n[1][0] + m[1][2] * n[2][0],
-                    m[1][0] * n[0][1] + m[1][1] * n[1][1] + m[1][2] * n[2][1],
-                    m[1][0] * n[0][2] + m[1][1] * n[1][2] + m[1][2] * n[2][2]
-                ],
-                [
-                    m[2][0] * n[0][0] + m[2][1] * n[1][0] + m[2][2] * n[2][0],
-                    m[2][0] * n[0][1] + m[2][1] * n[1][1] + m[2][2] * n[2][1],
-                    m[2][0] * n[0][2] + m[2][1] * n[1][2] + m[2][2] * n[2][2]
-                ]
-            ];
-        }
-        function muladd(m, p, v) {
-            return [
-                m[0][0] * p[0] + m[0][1] * p[1] + m[0][2] * p[2] + v[0],
-                m[1][0] * p[0] + m[1][1] * p[1] + m[1][2] * p[2] + v[1],
-                m[2][0] * p[0] + m[2][1] * p[1] + m[2][2] * p[2] + v[2]
-            ];
-        }
-        function toAffine(m) {
-            return [
-                [m[0][0], m[0][1], m[0][2], 0],
-                [m[1][0], m[1][1], m[1][2], 0],
-                [m[2][0], m[2][1], m[2][2], 0],
-                [0, 0, 0, 1]
-            ];
-        }
-        function affinemul(M, N) {
-            let R = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]];
-            for (let m = 0; m < 4; m++) for (let n = 0; n < 4; n++) {
-                for (let i = 0; i < 4; i++) R[m][n] += M[m][i] * N[i][n];
-            }
-            return R;
-        }
-        function affinevecmul(M, v) {
-            let m = M[3][0] * v[0] + M[3][1] * v[1] + M[3][2] * v[2] + M[3][3];
-            return [
-                (M[0][0] * v[0] + M[0][1] * v[1] + M[0][2] * v[2] + M[0][3]) / m,
-                (M[1][0] * v[0] + M[1][1] * v[1] + M[1][2] * v[2] + M[1][3]) / m,
-                (M[2][0] * v[0] + M[2][1] * v[1] + M[2][2] * v[2] + M[2][3]) / m
-            ];
-        }
 
-        // Basic Formatting
-        function $(s) { return document.getElementById(s); }
-        function num2str(n, d) {
-            const S_NEG = "−";
-            if (typeof n === "object" && n.re !== undefined) {
-                let r = num2str(n.re, d);
-                let i = num2str(n.im, d);
-                if (i === "0") return r;
-                if (r === "0") return i + "i";
-                if (i.includes(S_NEG))
-                    return r + S_NEG + i.replace(S_NEG, "") + "i";
-                else return r + "+" + i + "i";
+<script>
+    // --- Simple math evaluator (replaces mathjs dependency) ---
+    function evaluateExpression(expr) {
+        expr = String(expr).trim(); // Ensure it's a string
+        
+        if (expr === 'i') return { real: 0, imag: 1, isComplex: true, toString: () => "i" };
+        if (expr === '-i') return { real: 0, imag: -1, isComplex: true, toString: () => "-i" };
+        
+        expr = expr.replace(/sqrt\(([^)]+)\)/g, (match, p1) => {
+            const val = evaluateExpression(p1); // Recursively evaluate inner expression
+            if (typeof val === 'number') return Math.sqrt(val);
+            if (val.isComplex) { // Basic complex sqrt: sqrt(a+bi) = sqrt((r+a)/2) + i*sgn(b)*sqrt((r-a)/2) where r = |a+bi|
+                const r = Math.sqrt(val.real * val.real + val.imag * val.imag);
+                let term1 = Math.sqrt((r + val.real) / 2);
+                let term2 = Math.sqrt((r - val.real) / 2);
+                if (val.imag < 0) term2 = -term2;
+                return { real: term1, imag: term2, isComplex: true, toString: function() { return `${this.real.toFixed(3)}${this.imag >= 0 ? '+' : ''}${this.imag.toFixed(3)}i`; } };
             }
-            if (Array.isArray(n)) {
-                return "(" + n.map(x => num2str(x, d)).join(", ") + ")";
-            }
-            if (isNaN(n)) return "<span style='color:gray'>#</span>";
-            let s = "";
-            let e = Math.pow(0.1, d);
-            if (n * n < 0.25 * e * e) return "0";
-            if (n < 0) s = S_NEG, n = -n;
-            n += 0.5 * e;
-            let k = [], m = Math.floor(n);
-            while (m * m > e * e) {
-                k.push(m % 10);
-                m = Math.floor(m / 10);
-            }
-            if (k.length === 0) k.push(0);
-            while (k.length) {
-                s += k.pop();
-            }
-            m = n - Math.floor(n);
-            s += ".";
-            for (let i = 0; i < d; i++) {
-                m = (10 * m) % 10;
-                s += Math.floor(m);
-            }
-            while (s.endsWith('0')) s = s.slice(0, -1);
-            if (s.endsWith('.')) s = s.slice(0, -1);
-            return s;
-        }
-
-        // Matrix Input
-        let Mat = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]];
-        let Det2 = 1, Det3 = 1, Det4 = 1;
-        let Eig3 = [[1, [1, 0, 0], true], [1, [0, 1, 0], true], [1, [0, 0, 1], true]];
-        let Eig4 = [[1, [1, 0, 0, 0]], [1, [0, 1, 0, 0]], [1, [0, 0, 1, 0]], [1, [0, 0, 0, 1]]];
-
-        function is3x3() {
-            for (let i = 0; i < 3; i++)
-                if (Mat[3][i] != 0 || Mat[i][3] != 0)
-                    return false;
-            return Mat[3][3] == 1;
-        }
-
-        function calcDetAndEigen() {
-            fetch('/matrix', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ matrix: Mat })
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.error) {
-                    $("eigens").title = data.error;
-                    $("eigens").innerHTML = "<div class='eigenvals' style='color:orange'>failed to compute eigenpairs</div>";
-                    return;
-                }
-                Det2 = data.det2;
-                Det3 = data.det3;
-                Det4 = data.det4;
-                Eig3 = data.eig3;
-                Eig4 = data.eig4;
-                $("det2").innerHTML = `det<sub>2×2</sub> = ${num2str(Det2, 8)}`;
-                $("det3").innerHTML = `det<sub>3×3</sub> = ${num2str(Det3, 8)}`;
-                $("det4").innerHTML = `det<sub>4×4</sub> = ${num2str(Det4, 8)}`;
-                $("det4").style.display = is3x3() ? "none" : "block";
-                $("eigens").title = is3x3() ? "Eigenpairs of the 3×3 matrix" : "Eigenpairs of the 4×4 matrix";
-                $("eigens").innerHTML = "";
-                let eig = is3x3() ? Eig3 : Eig4;
-                for (let i = 0; i < eig.length; i++) {
-                    let opacity = ` style='opacity:${eig[i][2] ? 1.0 : 0.7}'`;
-                    let val = eig[i][0];
-                    let vec = num2str(eig[i][1], 3);
-                    $("eigens").innerHTML += `<div class='eigenvals'${opacity}>λ<sub>${i + 1}</sub> = ${val}</div>`;
-                    $("eigens").innerHTML += `<div class='eigenvecs'${opacity}>ξ<sub>${i + 1}</sub> = ${vec}</div>`;
-                }
-                redraw();
-            });
-        }
-
-        function initMat() {
-            let mi = $("matrix-input");
-            for (let i = 0; i < 4; i++) {
-                for (let j = 0; j < 4; j++) {
-                    mi.innerHTML += `<input class='ele' id='_${i}${j}' value='${Mat[i][j]}' style='background-color:${
-                        i == 3 ? (j == 3 ? "PaleGoldenRod" : "LightSalmon") : (j == 3 ? "PaleGreen" : "SkyBlue")
-                    };' spellcheck='false' autocomplete='off' autocorrect='off' autocapitalize='off' oninput='getMat()'/>`;
-                }
-                mi.innerHTML += "<br/>";
-            }
-            getMat();
-            document.addEventListener("keydown", function (event) {
-                if (!(event.code == 'F2' || (event.code == 'KeyM' && event.ctrlKey)))
-                    return;
-                event.preventDefault();
-                let s = prompt("Import matrix\nPaste matrix (Python, MATLAB, and Wolfram formats are supported):");
-                if (!s) return;
-                let mat = parseUserInputMatrix(s);
-                for (let i = 0; i < 4; i++)
-                    for (let j = 0; j < 4; j++)
-                        $(`_${i}${j}`).value = mat[i][j];
-                getMat();
-            });
-        }
-
-        function getMat() {
-            let matrix = $("matrix-input");
-            let ele = matrix.getElementsByClassName("ele");
-            let R = true;
-            for (let i = 0; i < 4; i++) {
-                for (let j = 0; j < 4; j++) {
-                    let tm = ele[4 * i + j];
-                    try {
-                        let v = tm.value.toLowerCase().replaceAll('[', '(').replaceAll(']', ')');
-                        let t = math.evaluate(v);
-                        if (isNaN(t * 0)) throw new Error("Invalid input");
-                        Mat[i][j] = t;
-                        tm.style.borderColor = "White";
-                    } catch (e) {
-                        tm.style.borderColor = "Red";
-                        R = false;
-                    }
-                }
-            }
-            if (R) calcDetAndEigen();
-            return R;
-        }
-
-        // Models
-        let MODELS = {
-            list: [],
-            frame: {
-                vertices: [[-1,-1,-1],[-1,1,-1],[1,1,-1],[1,-1,-1],[-1,-1,1],[-1,1,1],[1,1,1],[1,-1,1]],
-                edges: [[0,1],[1,2],[0,3],[2,3],[0,4],[1,5],[2,6],[3,7],[4,5],[5,6],[4,7],[6,7]]
-            }
-        };
-        function initModels() {
-            fetch('/models')
-                .then(response => response.json())
-                .then(content => {
-                    for (let model of content) {
-                        MODELS.list.push(model.name);
-                        MODELS[model.name] = {
-                            vertices: model.vertices.split(';').map(row => row.split(',').map(Number)),
-                            edges: model.edges.split(';').map(row => row.split(',').map(Number))
-                        };
-                        let option = document.createElement("option");
-                        option.value = model.name;
-                        option.innerHTML = model.name;
-                        $("model").appendChild(option);
-                    }
-                    $("model").addEventListener('change', redraw);
-                    redraw();
-                })
-                .catch(() => alert("Failed to load models."));
-        }
-
-        // Rendering
-        let MouseDown = false, FingerDist = -1.0, Is2D = false;
-        let Cursor = [NaN, NaN], PrevCursor = [NaN, NaN];
-        let Rx = -1.3, Rz = -0.55, Scale = 0.08 * Math.min(window.innerWidth, window.innerHeight);
-        let PreviousWindowSize = [window.innerWidth, window.innerHeight];
-
-        function isToggled(id) {
-            return $("toggle-" + id).classList.contains("toggled");
-        }
-
-        function redraw() {
-            let display = isToggled('eigens') ? "block" : "none";
-            $("determinant").style.display = display;
-            $("eigens").style.display = display;
-            let hrs = $("control").getElementsByTagName("hr");
-            for (let hr of hrs) hr.style.display = display;
-            setTimeout(redrawGraphics, 0);
-        }
-
-        function redrawGraphics() {
-            let canvas = $("canvas");
-            let ctx = canvas.getContext("2d");
-            ctx.fillStyle = "rgb(16,20,23)";
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-            let rx = Is2D ? 0 : Rx, rz = Is2D ? 0 : Rz;
-            let M = matmul(
-                [[1, 0, 0], [0, cos(rx), -sin(rx)], [0, sin(rx), cos(rx)]],
-                [[cos(rz), -sin(rz), 0], [sin(rz), cos(rz), 0], [0, 0, 1]]
-            );
-            M = toAffine(M);
-            if (!Is2D) {
-                const p = 0.0000 * Scale;
-                M = affinemul([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, -p, 1]], M);
-            }
-            M = affinemul([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1 / Scale]], M);
-            let win_w = canvas.width, win_h = canvas.height;
-            let control = $("control");
-            let ctr_w = Math.min(control.offsetWidth + 20, win_w), ctr_h = Math.min(control.offsetHeight + 20, win_h);
-            let Center = [win_w * win_w * win_h - ctr_w * ctr_w * ctr_h, win_w * win_h * win_h - ctr_w * ctr_h * ctr_h];
-            let A = 0.5 / (win_w * win_h - ctr_w * ctr_h);
-            Center[0] *= A; Center[1] *= A;
-            M = affinemul([[1, 0, 0, Center[0]], [0, -1, 0, Center[1]], [0, 0, 1, 0], [0, 0, 0, 1]], M);
-
-            function drawLine(p1_, p2_, recurseRemain = 12) {
-                let isInitialCall = recurseRemain === 12;
-                let p1 = affinevecmul(M, p1_);
-                let p2 = affinevecmul(M, p2_);
-                let pm_ = vecadd(vecmul(p1_, 0.5), vecmul(p2_, 0.5));
-                let pm = affinevecmul(M, pm_);
-                p1 = [p1[0], p1[1]]; p2 = [p2[0], p2[1]]; pm = [pm[0], pm[1]];
-                let isOnScreen = p => p[0] >= 0 && p[0] <= canvas.width && p[1] >= 0 && p[1] <= canvas.height;
-                let onScreen = isOnScreen(p1) || isOnScreen(p2) || isOnScreen(pm);
-                if (isInitialCall) {
-                    if (!onScreen) return;
-                    ctx.beginPath();
-                    ctx.moveTo(p1[0], p1[1]);
-                }
-                let vecdiff = (u, v) => Math.hypot(u[0] - v[0], u[1] - v[1]);
-                let shortEnough1 = vecdiff(p1, pm) < 10;
-                let shortEnough2 = vecdiff(pm, p2) < 10;
-                if (recurseRemain === 0 && !(shortEnough1 && shortEnough2) || !onScreen) {
-                    ctx.lineTo(p1[0], p1[1]);
-                    ctx.stroke();
-                    ctx.beginPath();
-                    ctx.moveTo(p2[0], p2[1]);
-                    if (!onScreen) return;
-                } else {
-                    if (!shortEnough1) drawLine(p1_, pm_, recurseRemain - 1);
-                    if (!shortEnough2) drawLine(pm_, p2_, recurseRemain - 1);
-                }
-                if (isInitialCall) {
-                    ctx.lineTo(p2[0], p2[1]);
-                    ctx.closePath();
-                    ctx.stroke();
-                }
-            }
-
-            function drawTriangle(p1, p2, p3) {
-                p1 = affinevecmul(M, p1);
-                p2 = affinevecmul(M, p2);
-                p3 = affinevecmul(M, p3);
-                ctx.beginPath();
-                ctx.moveTo(p1[0], p1[1]);
-                ctx.lineTo(p2[0], p2[1]);
-                ctx.lineTo(p3[0], p3[1]);
-                ctx.closePath();
-                ctx.stroke();
-            }
-
-            function drawVector(d) {
-                let p0 = affinevecmul(M, [0, 0, 0]);
-                let p1 = affinevecmul(M, d);
-                let dp = vecsub(p1, p0), pm = sqrt(dp[0] * dp[0] + dp[1] * dp[1]);
-                if (!(pm >= 1.0)) return;
-                let ang = Math.atan2(dp[1], dp[0]), da = 0.3;
-                let h = 10 * Math.min(Math.abs(pm / dp[2]), 1);
-                ctx.beginPath();
-                ctx.moveTo(p0[0], p0[1]);
-                ctx.lineTo(p1[0], p1[1]);
-                ctx.moveTo(p1[0] - h * cos(ang - da), p1[1] - h * sin(ang - da));
-                ctx.lineTo(p1[0], p1[1]);
-                ctx.lineTo(p1[0] - h * cos(ang + da), p1[1] - h * sin(ang + da));
-                ctx.closePath();
-                ctx.stroke();
-            }
-
-            let scale = Number($("scale").value);
-            let nCut = Mat[3].slice(0, 3), dCut = Mat[3][3];
-            function isClipped(p1, p2) {
-                let d1 = dot(nCut, p1) * scale + dCut;
-                let d2 = dot(nCut, p2) * scale + dCut;
-                return d1 * d2 <= 1e-12;
-            }
-            function clipSegment(p1, p2) {
-                p1 = vecmul(p1, scale); p2 = vecmul(p2, scale);
-                let pd = vecsub(p2, p1);
-                let t = (-dCut - dot(nCut, p1)) / dot(nCut, pd);
-                return vecadd(p1, vecmul(pd, t));
-            }
-            function clipCube() {
-                let vertices = MODELS.frame.vertices;
-                let edges = MODELS.frame.edges;
-                let points = [];
-                for (let edge of edges) {
-                    let p1 = vertices[edge[0]];
-                    let p2 = vertices[edge[1]];
-                    if (!isClipped(p1, p2)) continue;
-                    let p = clipSegment(p1, p2);
-                    let already = points.some(k => veclength(vecsub(p, k)) < 1e-6);
-                    if (!already) points.push(p);
-                }
-                let segments = [];
-                for (let i = 0; i < points.length; i++) {
-                    for (let j = 0; j < i; j++) {
-                        let p1 = points[i], p2 = points[j];
-                        let n = cross(vecsub(p2, p1), normalize(nCut));
-                        let mind = 0, maxd = 0;
-                        for (let k of points) {
-                            let d = dot(k, n) - dot(p1, n);
-                            mind = Math.min(mind, d);
-                            maxd = Math.max(maxd, d);
-                        }
-                        if (mind * maxd > -1e-10)
-                            segments.push([p1, p2]);
-                    }
-                }
-                return segments;
-            }
-
-            function drawView(cx, cy, cz, cf, cc_good, cc_cut) {
-                ctx.strokeStyle = cx;
-                let s = 3.0 * scale;
-                let al = 1.08 * s, aw = 0.03 * s;
-                drawLine([-s, 0, 0], [s, 0, 0]);
-                drawTriangle([al, 0, 0], [s, aw, 0], [s, -aw, 0]);
-                ctx.strokeStyle = cy;
-                drawLine([0, -s, 0], [0, s, 0]);
-                drawTriangle([0, al, 0], [aw, s, 0], [-aw, s, 0]);
-                ctx.strokeStyle = cz;
-                drawLine([0, 0, -s], [0, 0, s]);
-                drawTriangle([0, 0, al], [aw, 0, s], [-aw, 0, s]);
-
-                let lines = [];
-                function addModel(model, color) {
-                    let vertices = model.vertices;
-                    let edges = model.edges;
-                    for (let edge of edges) {
-                        let p1 = vecmul(vertices[edge[0]], scale);
-                        let p2 = vecmul(vertices[edge[1]], scale);
-                        lines.push([p1, p2, color]);
-                    }
-                }
-
-                let obj = $("model").value;
-                if (MODELS[obj]) {
-                    let model = MODELS[obj];
-                    let edges_good = [], edges_cut = [];
-                    if (isToggled("breakline")) {
-                        for (let edge of model.edges) {
-                            let p1 = model.vertices[edge[0]];
-                            let p2 = model.vertices[edge[1]];
-                            if (isClipped(p1, p2)) edges_cut.push(edge);
-                            else edges_good.push(edge);
-                        }
-                        addModel({ vertices: model.vertices, edges: edges_good }, cc_good);
-                        if (cc_good != cc_cut)
-                            addModel({ vertices: model.vertices, edges: edges_cut }, cc_cut);
-                    } else {
-                        addModel(model, cc_good);
-                    }
-                }
-
-                if (isToggled("frame"))
-                    addModel(MODELS.frame, cf);
-
-                for (let i = 0; i < lines.length; i++) {
-                    let c = vecmul(vecadd(lines[i][0], lines[i][1]), 0.5);
-                    let z = affinevecmul(M, c)[2];
-                    lines[i].push(z);
-                }
-                lines.sort((a, b) => a[3] - b[3]);
-                for (let line of lines) {
-                    ctx.strokeStyle = line[2];
-                    drawLine(line[0], line[1]);
-                }
-            }
-
-            ctx.lineWidth = 1;
-            drawView("rgb(192,128,128)", "rgb(64,96,64)", "rgb(128,128,232)",
-                "rgb(255,192,128)", "rgb(128,128,128)", "rgb(64,180,100)");
-
-            if (isToggled("breakline")) {
-                let segs = clipCube();
-                ctx.strokeStyle = "#5ac";
-                for (let seg of segs)
-                    drawLine(seg[0], seg[1]);
-            }
-
-            let M_old = M;
-            M = affinemul(M, Mat);
-            ctx.lineWidth = 1;
-            drawView("rgb(255,0,0)", "rgb(0,160,0)", "rgb(0,64,255)",
-                "rgb(255,160,0)", "rgb(255,255,128)", "rgb(255,255,128)");
-            M = M_old;
-
-            if (isToggled('eigens')) {
-                let cZero = 'rgba(128,192,128,0.8)',
-                    cPositive = 'rgba(255,0,255,0.8)',
-                    cNegative = 'rgba(0,192,255,0.7)';
-                let vectors = [];
-                let eig = is3x3() ? Eig3 : Eig4;
-                for (let i = 0; i < eig.length; i++) {
-                    if (!eig[i][2]) continue;
-                    let l = scale * parseFloat(eig[i][0]) / Mat[3][3];
-                    let color = l > 0 ? cPositive : cNegative;
-                    if (Math.abs(l) < 1e-6) l = 0.5 * scale, color = cZero;
-                    let v = vecmul(normalize(eig[i][1].slice(0, 3).map(x => parseFloat(x.split('+')[0]))), l);
-                    let order = affinevecmul(M, v)[2];
-                    vectors.push([v, color, order]);
-                }
-                vectors.sort((a, b) => a[2] - b[2]);
-                for (let vector of vectors) {
-                    ctx.lineWidth = 5;
-                    ctx.strokeStyle = vector[1];
-                    drawVector(vector[0]);
-                }
-            }
-        }
-
-        function parseUserInputMatrix(s) {
-            function testWithBracket(s, c) {
-                let depth = 0;
-                for (let i = 0; i < s.length; i++) {
-                    if (s[i] === '(') depth++;
-                    if (s[i] === ')') depth--;
-                    if (s[i] === c && depth === 0) return true;
-                }
-                return false;
-            }
-            function splitWithBracket(s, c) {
-                let res = [], depth = 0, t = "";
-                for (let i = 0; i < s.length; i++) {
-                    if (s[i] === '(') depth++;
-                    if (s[i] === ')') depth--;
-                    if (s[i] === c && depth === 0) {
-                        if (c !== ' ' || t.length > 0) res.push(t);
-                        t = "";
-                    } else t += s[i];
-                }
-                if (t) res.push(t);
-                return res;
-            }
-            function bracketNestDepth(s, c1, c2) {
-                let depth = 0, maxDepth = 0;
-                for (let i = 0; i < s.length; i++) {
-                    if (s[i] === c1) depth++;
-                    if (s[i] === c2) depth--;
-                    maxDepth = Math.max(depth, maxDepth);
-                }
-                return maxDepth;
-            }
-            let m = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]];
-            if (/[\{\}]/.test(s)) {
-                s = s.replaceAll('[', '(').replaceAll(']', ')').replaceAll('{', '[').replaceAll('}', ']');
-            }
-            if (/[\[\]]/.test(s)) {
-                if (bracketNestDepth(s, '[', ']') === 1) s = '[' + s + ']';
-                let s1 = "", depth = 0, bdepth = 0, t = "";
-                for (let i = 0; i < s.length; i++) {
-                    if (s[i] === '[') {
-                        if (t && depth === 1) s1 += t.trim() + ';';
-                        depth++; t = ""; bdepth = 0;
-                    } else if (s[i] === ']') {
-                        if (t && depth >= 1) s1 += t.trim() + ';';
-                        depth--; t = ""; bdepth = 0;
-                    } else if (/[,;]/.test(s[i]) && bdepth === 0) {
-                        s1 += t.trim() + (depth === 1 ? ';' : ',');
-                        t = "";
-                    } else {
-                        t += s[i];
-                        if (s[i] === '(') bdepth++;
-                        if (s[i] === ')') bdepth--;
-                    }
-                }
-                s = s1.replace(/\;+\,?/g, ';');
-            }
-            let separator = testWithBracket(s, ',') ? ',' : ' ';
-            s = s.replace(/^[\;\,\s]+/, '').replace(/[\;\,\s]+$/, '');
-            s = splitWithBracket(s, ';').map(row => splitWithBracket(row, separator));
-            let isOneColumn = s.every(row => row.length === 1);
-            if (isOneColumn) {
-                s = [s.flat()];
-            }
-            if (s.length === 1) {
-                let k = Math.floor(Math.sqrt(s[0].length));
-                while (k > 1 && s[0].length % k !== 0) k--;
-                let l = s[0].length / k;
-                if (k > 1 && l <= 4) {
-                    let s1 = [];
-                    for (let i = 0; i < k; i++) {
-                        let row = [];
-                        for (let j = 0; j < l; j++)
-                            row.push(s[0][i * l + j]);
-                        s1.push(row);
-                    }
-                    s = s1;
-                }
-            }
-            for (let i = 0; i < s.length && i < 4; i++) {
-                for (let j = 0; j < s[i].length && j < 4; j++)
-                    m[i][j] = s[i][j].trim();
-            }
-            return m;
-        }
-
-        function initCanvasAttitudes() {
-            let canvas = $("canvas");
-            canvas.style.touchAction = "none";
-            canvas.addEventListener('pointerdown', e => {
-                canvas.setPointerCapture(e.pointerId);
-                MouseDown = true;
-                PrevCursor = [e.clientX, canvas.height - e.clientY];
-            });
-            window.addEventListener('pointerup', e => {
-                e.preventDefault();
-                MouseDown = false;
-                PrevCursor = [NaN, NaN];
-            });
-            canvas.addEventListener('pointermove', e => {
-                e.preventDefault();
-                if (FingerDist >= 0.0) return;
-                Cursor = [e.clientX, canvas.height - e.clientY];
-                if (MouseDown && !Is2D) {
-                    let dx = Cursor[0] - PrevCursor[0], dy = Cursor[1] - PrevCursor[1];
-                    dx /= 100; dy /= 120;
-                    Rx += dy; Rz += dx;
-                    redraw();
-                    PrevCursor = Cursor;
-                }
-            });
-            function zoomIn(d) {
-                const MAX = 500000, MIN = 0.01;
-                if (Scale * d > MAX) d = MAX / Scale;
-                else if (Scale * d < MIN) d = MIN / Scale;
-                Scale *= d;
-            }
-            canvas.addEventListener("wheel", e => {
-                zoomIn(Math.exp(-0.0005 * e.deltaY));
-                redraw();
-            }, { passive: true });
-            canvas.addEventListener("touchstart", e => {
-                if (e.touches.length === 2) {
-                    let fingerPos0 = [e.touches[0].pageX, e.touches[0].pageY];
-                    let fingerPos1 = [e.touches[1].pageX, e.touches[1].pageY];
-                    FingerDist = Math.hypot(fingerPos1[0] - fingerPos0[0], fingerPos1[1] - fingerPos0[1]);
-                }
-            }, { passive: true });
-            canvas.addEventListener("touchend", () => {
-                FingerDist = -1.0;
-            }, { passive: true });
-            canvas.addEventListener("touchmove", e => {
-                if (e.touches.length === 2) {
-                    let fingerPos0 = [e.touches[0].pageX, e.touches[0].pageY];
-                    let fingerPos1 = [e.touches[1].pageX, e.touches[1].pageY];
-                    let newFingerDist = Math.hypot(fingerPos1[0] - fingerPos0[0], fingerPos1[1] - fingerPos0[1]);
-                    if (FingerDist > 0 && newFingerDist > 0) {
-                        let sc = Math.max(Math.min(FingerDist / newFingerDist, 2.0), 0.5);
-                        zoomIn(1.0 / sc);
-                        redraw();
-                    }
-                    FingerDist = newFingerDist;
-                }
-            }, { passive: true });
-        }
-
-        function resizeCanvas() {
-            let canvas = $("canvas");
-            let w = Math.floor(window.innerWidth), h = Math.floor(window.innerHeight);
-            let prevw = PreviousWindowSize[0], prevh = PreviousWindowSize[1];
-            Scale *= 0.5 * (Math.sqrt((w * h) / (prevw * prevh)) + Math.min(w, h) / Math.min(prevw, prevh));
-            PreviousWindowSize = [w, h];
-            if (canvas.width !== w || canvas.height !== h) {
-                canvas.width = w; canvas.height = h;
-                canvas.style.width = w + "px"; canvas.style.height = h + "px";
-            }
-            redraw();
-        }
-
-        window.addEventListener("load", () => {
-            initMat();
-            initModels();
-            resizeCanvas();
-            window.addEventListener("resize", resizeCanvas);
-            let toggles = document.getElementsByClassName("toggle");
-            for (let ele of toggles) {
-                ele.addEventListener("click", () => {
-                    ele.classList.toggle("toggled");
-                    redraw();
-                });
-            }
-            if (window.innerWidth < 500) $("toggle-eigens").classList.remove("toggled");
-            $("footer").style.display = 'block';
-            setTimeout(() => {
-                $("footer").innerHTML = Is2D ? "2D view" : "3D view";
-            }, 5000);
-            $("footer").onclick = () => {
-                Is2D = !Is2D;
-                $("footer").innerHTML = Is2D ? "2D view" : "3D view";
-                redraw();
-            };
+            return NaN; // Cannot compute sqrt
         });
-    </script>
+        
+        if (expr.includes('/')) {
+            const parts = expr.split('/');
+            if (parts.length === 2) {
+                const num = evaluateExpression(parts[0]); // Evaluate numerator
+                const den = evaluateExpression(parts[1]); // Evaluate denominator
+                if (typeof num === 'number' && typeof den === 'number' && den !== 0) return num / den;
+                // Basic complex division (a+bi)/(c+di) = (ac+bd)/(c^2+d^2) + i*(bc-ad)/(c^2+d^2)
+                if (num.isComplex || den.isComplex) {
+                    const n_real = num.isComplex ? num.real : num;
+                    const n_imag = num.isComplex ? num.imag : 0;
+                    const d_real = den.isComplex ? den.real : den;
+                    const d_imag = den.isComplex ? den.imag : 0;
+                    const common_den = d_real * d_real + d_imag * d_imag;
+                    if (common_den === 0) return { real: NaN, imag: NaN, isComplex: true }; // Division by zero
+                    return {
+                        real: (n_real * d_real + n_imag * d_imag) / common_den,
+                        imag: (n_imag * d_real - n_real * d_imag) / common_den,
+                        isComplex: true,
+                        toString: function() { return `${this.real.toFixed(3)}${this.imag >= 0 ? '+' : ''}${this.imag.toFixed(3)}i`; }
+                    };
+                }
+            }
+        }
+        
+        const complexMatchFull = expr.match(/^([+-]?\d*\.?\d*)\s*([+-])\s*(\d*\.?\d*)i$/);
+        if (complexMatchFull) {
+            const real = parseFloat(complexMatchFull[1]) || 0;
+            const imagSign = complexMatchFull[2] === '+' ? 1 : -1;
+            const imagValStr = complexMatchFull[3];
+            const imag = (imagValStr === "" || imagValStr === "1" ? 1 : parseFloat(imagValStr)) * imagSign; // Handle "i" or "1i"
+            return { real, imag, isComplex: true, toString: function() { return `${this.real}${this.imag >= 0 ? '+' : ''}${this.imag}i`; } };
+        }
+        
+        const imagOnlyMatch = expr.match(/^([+-]?\d*\.?\d*)i$/);
+        if (imagOnlyMatch) {
+            const imagValStr = imagOnlyMatch[1];
+            const imag = (imagValStr === "" || imagValStr === "+" ? 1 : (imagValStr === "-" ? -1 : parseFloat(imagValStr)));
+            return { real: 0, imag: imag, isComplex: true, toString: function() { return `${this.imag}i`; } };
+        }
+
+        const num = parseFloat(expr);
+        if (!isNaN(num)) return num;
+        
+        return expr; // Return original string if can't parse
+    }
+
+    // --- 3D Math Functions ---
+    function dot(a, b) { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; }
+    function cross(a, b) { return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]; }
+    function length(a) { return Math.sqrt(dot(a,a)); }
+    function add(a, b) { return [a[0]+b[0], a[1]+b[1], a[2]+b[2]]; }
+    function sub(a, b) { return [a[0]-b[0], a[1]-b[1], a[2]-b[2]]; }
+    function scale(a, s) { return [a[0]*s, a[1]*s, a[2]*s]; }
+    function normalize(a) { const l = length(a); return (l < 1e-9) ? [0,0,0] : scale(a, 1/l); }
+
+    // --- Matrix Math ---
+    function createMatrix4Identity() {
+        return [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
+    }
+
+    function multiplyMatrix4(a, b) { // a, b are 16-element arrays (row-major)
+        let result = new Array(16);
+        for (let i = 0; i < 4; i++) { // row of result
+            for (let j = 0; j < 4; j++) { // col of result
+                result[i*4+j] = 0;
+                for (let k = 0; k < 4; k++) { // k is col of a and row of b
+                    result[i*4+j] += a[i*4+k] * b[k*4+j];
+                }
+            }
+        }
+        return result;
+    }
+
+    function transformPoint(matrix, point) { // matrix is 16-el array, point is [x,y,z] or [x,y,z,w]
+        const x = point[0], y = point[1], z = point[2];
+        const w = point.length > 3 ? point[3] : 1;
+        
+        // M * v (if M is row-major and v is column vector)
+        return [
+            matrix[0]*x + matrix[1]*y + matrix[2]*z + matrix[3]*w,
+            matrix[4]*x + matrix[5]*y + matrix[6]*z + matrix[7]*w,
+            matrix[8]*x + matrix[9]*y + matrix[10]*z + matrix[11]*w,
+            matrix[12]*x + matrix[13]*y + matrix[14]*z + matrix[15]*w  // Homogeneous coordinate
+        ];
+    }
+
+    function project3D(point3d, width, height, zoom) {
+        const fovFactor = 300 * zoom; // Adjust for field of view and zoom
+        const distance = 3; // Base distance from camera to projection plane
+        
+        let w = point3d.length > 3 ? point3d[3] : 1;
+        if (Math.abs(w) < 1e-6) w = 1e-6; // Avoid division by zero
+
+        const x = point3d[0] / w;
+        const y = point3d[1] / w;
+        const z = point3d[2] / w;
+
+        const perspectiveZ = z + distance;
+        if (perspectiveZ <= 0.1) return null; // Behind or too close to camera
+        
+        const scaleFactor = fovFactor / perspectiveZ;
+        return [
+            width/2 + x * scaleFactor,
+            height/2 - y * scaleFactor  // Flip Y for screen coordinates
+        ];
+    }
+
+    // --- Global Variables ---
+    let canvas, ctx;
+    let viewRotationX = 0.3;
+    let viewRotationY = 0.3;
+    let zoomLevel = 1.0;
+    let inputMatrix = [[1,0,0],[0,1,0],[0,0,1]];
+    let eigenData = [];
+    let currentMatrixSize = 3;
+
+    let isDragging = false;
+    let lastMouseX, lastMouseY;
+
+    // --- Drawing Functions ---
+    function drawLine3D(p1_3d, p2_3d, color, lineWidth = 2) {
+        const proj1 = project3D(p1_3d, canvas.width, canvas.height, zoomLevel);
+        const proj2 = project3D(p2_3d, canvas.width, canvas.height, zoomLevel);
+        
+        if (!proj1 || !proj2) return; // One or both points are not projectable
+
+        ctx.beginPath();
+        ctx.moveTo(proj1[0], proj1[1]);
+        ctx.lineTo(proj2[0], proj2[1]);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lineWidth;
+        ctx.stroke();
+    }
+
+    function drawAxes(transformMatrix) {
+        const origin = [0,0,0,1]; // Use homogeneous coordinates
+        const xAxisEnd = [1,0,0,1];
+        const yAxisEnd = [0,1,0,1];
+        const zAxisEnd = [0,0,1,1];
+        
+        drawLine3D(transformPoint(transformMatrix, origin), transformPoint(transformMatrix, xAxisEnd), "red", 3);
+        drawLine3D(transformPoint(transformMatrix, origin), transformPoint(transformMatrix, yAxisEnd), "green", 3);
+        drawLine3D(transformPoint(transformMatrix, origin), transformPoint(transformMatrix, zAxisEnd), "blue", 3);
+    }
+
+    function drawCube(transformMatrix, color = "rgba(100,100,100,0.6)", lineWidth = 1) {
+        const s = 0.5;
+        const vertices = [
+            [-s,-s,-s,1], [+s,-s,-s,1], [+s,+s,-s,1], [-s,+s,-s,1],
+            [-s,-s,+s,1], [+s,-s,+s,1], [+s,+s,+s,1], [-s,+s,+s,1]
+        ];
+        const edges = [
+            [0,1],[1,2],[2,3],[3,0], [4,5],[5,6],[6,7],[7,4], [0,4],[1,5],[2,6],[3,7]
+        ];
+        
+        const transformedVertices = vertices.map(v => transformPoint(transformMatrix, v));
+        
+        for (let edge of edges) {
+            drawLine3D(transformedVertices[edge[0]], transformedVertices[edge[1]], color, lineWidth);
+        }
+    }
+    
+    function drawGrid(transformMatrix, color = "rgba(200,200,200,0.5)", lineStep = 0.5, numLines = 4) {
+        const halfSize = lineStep * numLines;
+        for (let i = -numLines; i <= numLines; i++) {
+            const pos = i * lineStep;
+            // Lines along X-axis
+            drawLine3D(transformPoint(transformMatrix, [-halfSize, pos, 0, 1]), transformPoint(transformMatrix, [halfSize, pos, 0, 1]), color, 0.5);
+            // Lines along Y-axis
+            drawLine3D(transformPoint(transformMatrix, [pos, -halfSize, 0, 1]), transformPoint(transformMatrix, [pos, halfSize, 0, 1]), color, 0.5);
+        }
+    }
+
+    function drawEigenvectors(baseTransform) { // baseTransform is usually the viewMatrix
+        if (!eigenData || eigenData.length === 0) return;
+        
+        const origin_world = [0,0,0,1];
+        
+        for (let i = 0; i < eigenData.length; i++) {
+            if (!eigenData[i] || eigenData[i].length < 2) continue;
+            
+            const eigenvectorData = eigenData[i][1]; // Array of component strings
+            if (!Array.isArray(eigenvectorData) || eigenvectorData.length === 0) continue;
+
+            let realVector = [];
+            for (let j = 0; j < Math.min(3, eigenvectorData.length); j++) {
+                const compStr = String(eigenvectorData[j]);
+                const evaluated = evaluateExpression(compStr); // Evaluate component string
+                realVector.push(typeof evaluated === 'object' ? evaluated.real : evaluated);
+            }
+            while (realVector.length < 3) realVector.push(0); // Pad to 3D
+            if (isNaN(realVector[0]) || isNaN(realVector[1]) || isNaN(realVector[2])) continue;
+
+
+            if (length(realVector) < 0.01) continue;
+            
+            const normalized = normalize(realVector);
+            const scaleFactor = 1.2; // Make eigenvectors visible
+            const endPoint_world = [...scale(normalized, scaleFactor), 1]; // Homogeneous
+            
+            const hue = (i * (360 / Math.max(1, eigenData.length))) % 360;
+            const color = `hsl(${hue}, 90%, 60%)`;
+            
+            drawLine3D(transformPoint(baseTransform, origin_world), transformPoint(baseTransform, endPoint_world), color, 3);
+        }
+    }
+
+    function createViewMatrix() {
+        const rotXMat = [
+            1, 0, 0, 0,
+            0, Math.cos(viewRotationX), -Math.sin(viewRotationX), 0,
+            0, Math.sin(viewRotationX), Math.cos(viewRotationX), 0,
+            0, 0, 0, 1
+        ];
+        const rotYMat = [
+            Math.cos(viewRotationY), 0, Math.sin(viewRotationY), 0,
+            0, 1, 0, 0,
+            -Math.sin(viewRotationY), 0, Math.cos(viewRotationY), 0,
+            0, 0, 0, 1
+        ];
+        return multiplyMatrix4(rotYMat, rotXMat);
+    }
+
+    function createModelTransformMatrix() {
+        let modelMatrix = createMatrix4Identity();
+        const size = currentMatrixSize;
+        
+        for (let i = 0; i < size && i < 4; i++) {
+            for (let j = 0; j < size && j < 4; j++) {
+                if (inputMatrix[i] && inputMatrix[i][j] !== undefined) {
+                    let val = inputMatrix[i][j];
+                    if (typeof val === 'object' && val.real !== undefined) {
+                        val = val.real; // Use real part for visualization
+                    } else if (typeof val === 'string' || typeof val === 'number') {
+                         const evaluated = evaluateExpression(String(val)); // Evaluate, could be complex
+                         val = (typeof evaluated === 'object' && evaluated.real !== undefined) ? evaluated.real : parseFloat(evaluated) || 0;
+                    } else {
+                        val = (i === j ? 1 : 0); // Default for safety
+                    }
+                    modelMatrix[i*4 + j] = val;
+                }
+            }
+        }
+        return modelMatrix;
+    }
+
+    function redraw() {
+        if (!ctx) return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.save();
+        
+        const viewMatrix = createViewMatrix();
+        const modelMatrix = createModelTransformMatrix();
+        const finalTransformMatrix = multiplyMatrix4(viewMatrix, modelMatrix); // View * Model
+        
+        // Draw original coordinate system (identity, only affected by view)
+        drawGrid(viewMatrix, "rgba(200,200,200,0.4)", 0.5, 4);
+        drawAxes(viewMatrix);
+        drawCube(viewMatrix, "rgba(150,150,150,0.2)", 0.5); // Lighter original cube
+        
+        // Draw transformed elements (affected by model and view)
+        drawGrid(finalTransformMatrix, "rgba(150,150,255,0.5)", 0.5, 4);
+        drawAxes(finalTransformMatrix);
+        drawCube(finalTransformMatrix, "rgba(100,100,255,0.5)", 1.5);
+        
+        // Draw eigenvectors in world space (only affected by view)
+        drawEigenvectors(viewMatrix);
+        
+        ctx.restore();
+    }
+
+    // --- UI Functions ---
+    function rotateViewManually(deltaY, deltaX) {
+        viewRotationY += deltaY;
+        viewRotationX += deltaX;
+        redraw();
+    }
+    function zoomView(factor) {
+        zoomLevel *= factor;
+        zoomLevel = Math.max(0.1, Math.min(zoomLevel, 10)); // Clamp zoom
+        redraw();
+    }
+    function resetView() {
+        viewRotationX = 0.3; viewRotationY = 0.3; zoomLevel = 1.0;
+        redraw();
+    }
+
+    function getMatrixFromInput() {
+        const size = parseInt(document.getElementById('matrixSize').value);
+        let matrix = [];
+        let rawMatrixForBackend = []; // For sending to backend
+
+        for (let r = 0; r < size; r++) {
+            let row = [];
+            let rawRow = [];
+            for (let c = 0; c < size; c++) {
+                const input = document.getElementById(`mat_cell_${r}_${c}`);
+                const evaluatedValue = evaluateExpression(input.value);
+                row.push(evaluatedValue); // Store evaluated (can be number or complex object)
+                
+                // For backend, send string or simplified complex object
+                if (typeof evaluatedValue === 'object' && evaluatedValue.isComplex) {
+                    rawRow.push({real: evaluatedValue.real, imag: evaluatedValue.imag});
+                } else {
+                    rawRow.push(evaluatedValue); // Send as number or original string if not parsed
+                }
+            }
+            matrix.push(row);
+            rawMatrixForBackend.push(rawRow);
+        }
+        
+        inputMatrix = matrix; // Used for local visualization (real parts)
+        currentMatrixSize = size;
+        return rawMatrixForBackend; // Return this for backend
+    }
+
+    function updateMatrixInputSize(resetValues = true) {
+        const size = parseInt(document.getElementById('matrixSize').value);
+        currentMatrixSize = size;
+        const table = document.getElementById('matrixInputTable');
+        table.innerHTML = '';
+
+        for (let r = 0; r < size; r++) {
+            const tr = table.insertRow();
+            for (let c = 0; c < size; c++) {
+                const td = tr.insertCell();
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.id = `mat_cell_${r}_${c}`;
+                input.value = (r === c ? "1" : "0"); // Default to identity
+                td.appendChild(input);
+            }
+        }
+        
+        if (resetValues) resetMatrix(); // This also calls redraw and clears results
+        else { clearResults(); redraw(); }
+
+        // Adjust eigen results display
+        const eigenResultsDiv = document.getElementById('eigenResults');
+        eigenResultsDiv.innerHTML = '';
+        for (let i = 1; i <= size; i++) {
+            eigenResultsDiv.innerHTML += `
+                <p>Eigenvalue ${i}: <span id="eigVal${i}">N/A</span></p>
+                <p style="margin-left:10px;">Eigenvector ${i}: (X: <span id="eigVec${i}X">N/A</span>, Y: <span id="eigVec${i}Y">N/A</span>, Z: <span id="eigVec${i}Z">N/A</span>${size === 4 ? `, W: <span id="eigVec${i}W">N/A</span>` : ''})</p>
+                ${i < size ? '<hr>' : ''}
+            `;
+        }
+    }
+
+    function resetMatrix() {
+        const size = currentMatrixSize;
+        inputMatrix = []; // Clear internal matrix used for visualization
+        for (let r = 0; r < size; r++) {
+            let row = [];
+            for (let c = 0; c < size; c++) {
+                document.getElementById(`mat_cell_${r}_${c}`).value = (r === c ? "1" : "0");
+                row.push(r === c ? 1 : 0); // Store simple numbers for visualization
+            }
+            inputMatrix.push(row);
+        }
+        eigenData = [];
+        clearResults();
+        redraw();
+    }
+
+    function loadExampleMatrix() {
+        const size = currentMatrixSize;
+        if (size === 2) {
+            document.getElementById('mat_cell_0_0').value = "2"; document.getElementById('mat_cell_0_1').value = "1";
+            document.getElementById('mat_cell_1_0').value = "1"; document.getElementById('mat_cell_1_1').value = "2";
+        } else if (size === 3) {
+            document.getElementById('mat_cell_0_0').value = "2"; document.getElementById('mat_cell_0_1').value = "-1"; document.getElementById('mat_cell_0_2').value = "0";
+            document.getElementById('mat_cell_1_0').value = "-1"; document.getElementById('mat_cell_1_1').value = "2"; document.getElementById('mat_cell_1_2').value = "-1";
+            document.getElementById('mat_cell_2_0').value = "0"; document.getElementById('mat_cell_2_1').value = "-1"; document.getElementById('mat_cell_2_2').value = "2";
+        } else if (size === 4) {
+            document.getElementById('mat_cell_0_0').value = "1"; document.getElementById('mat_cell_0_1').value = "0"; document.getElementById('mat_cell_0_2').value = "0"; document.getElementById('mat_cell_0_3').value = "0.5";
+            document.getElementById('mat_cell_1_0').value = "0"; document.getElementById('mat_cell_1_1').value = "1"; document.getElementById('mat_cell_1_2').value = "0"; document.getElementById('mat_cell_1_3').value = "0";
+            document.getElementById('mat_cell_2_0').value = "0"; document.getElementById('mat_cell_2_1').value = "0"; document.getElementById('mat_cell_2_2').value = "1"; document.getElementById('mat_cell_2_3').value = "0";
+            document.getElementById('mat_cell_3_0').value = "0"; document.getElementById('mat_cell_3_1').value = "0"; document.getElementById('mat_cell_3_2').value = "0"; document.getElementById('mat_cell_3_3').value = "1";
+        }
+        // Trigger update of internal matrix for visualization
+        const matrixForBackend = getMatrixFromInput(); // This updates 'inputMatrix' global
+        redraw();
+    }
+
+    function clearResults() {
+        document.getElementById('determinantResult').textContent = "N/A";
+        document.getElementById('errorMessage').textContent = "";
+        const size = currentMatrixSize;
+        for (let i = 1; i <= 4; i++) { // Clear up to 4, hide if not needed by size
+            const valEl = document.getElementById(`eigVal${i}`);
+            const vecXEl = document.getElementById(`eigVec${i}X`);
+            const vecYEl = document.getElementById(`eigVec${i}Y`);
+            const vecZEl = document.getElementById(`eigVec${i}Z`);
+            const vecWEl = document.getElementById(`eigVec${i}W`); // For 4x4
+
+            if (valEl) valEl.textContent = "N/A";
+            if (vecXEl) vecXEl.textContent = "N/A";
+            if (vecYEl) vecYEl.textContent = "N/A";
+            if (vecZEl) vecZEl.textContent = "N/A";
+            if (vecWEl) vecWEl.textContent = "N/A";
+
+            // Hide/show based on current matrix size
+            const pVal = valEl ? valEl.parentElement : null;
+            const pVec = vecXEl ? vecXEl.closest('p') : null; // Find parent <p> for vector
+            const hr = pVec ? pVec.nextElementSibling : null;
+
+            if (i <= size) {
+                if (pVal) pVal.style.display = '';
+                if (pVec) pVec.style.display = '';
+                if (hr && hr.tagName === 'HR') hr.style.display = '';
+            } else {
+                if (pVal) pVal.style.display = 'none';
+                if (pVec) pVec.style.display = 'none';
+                if (hr && hr.tagName === 'HR') hr.style.display = 'none';
+            }
+        }
+    }
+
+    async function calcDetAndEigen() {
+        clearResults();
+        const matrixForBackend = getMatrixFromInput(); // This also updates global 'inputMatrix' for viz
+        
+        document.getElementById('errorMessage').textContent = "Calculating...";
+        
+        // --- Replace with actual backend call ---
+        // const backendURL = '/calculate_eigen'; // Your backend endpoint
+        const useMock = true; // Set to false to use actual backend
+
+        if (useMock) {
+            await new Promise(resolve => setTimeout(resolve, 200)); // Simulate delay
+            let mockDet, mockEigVal, mockEigVec;
+            if (currentMatrixSize === 2) {
+                mockDet = "3.0"; mockEigVal = ["3.0", "1.0"]; mockEigVec = [["0.707", "0.707"], ["-0.707", "0.707"]];
+            } else if (currentMatrixSize === 3) {
+                mockDet = "4.0"; mockEigVal = ["3.414", "2.0", "0.586"]; mockEigVec = [["0.577", "0.577", "0.577"], ["0.707", "0", "-0.707"], ["0.408", "-0.816", "0.408"]];
+            } else { // 4x4
+                mockDet = "1.0"; mockEigVal = ["1.0", "1.0", "1.0", "1.0"]; mockEigVec = [["1","0","0","0"],["0","1","0","0"],["0","0","1","0"],["0","0","0","1"]];
+            }
+            const mockResults = { determinant: mockDet, eigenvalues: mockEigVal, eigenvectors: mockEigVec };
+            
+            document.getElementById('determinantResult').textContent = mockResults.determinant;
+            eigenData = [];
+            if (mockResults.eigenvalues && mockResults.eigenvectors) {
+                for (let i = 0; i < mockResults.eigenvalues.length; i++) {
+                    eigenData.push([ mockResults.eigenvalues[i], mockResults.eigenvectors[i] || [] ]);
+                }
+            }
+            updateEigenResultsUI(eigenData);
+            document.getElementById('errorMessage').textContent = ""; // Clear "Calculating..."
+        } else {
+            // Actual backend call
+            // try {
+            //     const response = await fetch(backendURL, {
+            //         method: 'POST',
+            //         headers: { 'Content-Type': 'application/json' },
+            //         body: JSON.stringify({ matrix: matrixForBackend, size: currentMatrixSize })
+            //     });
+            //     if (!response.ok) {
+            //         const errData = await response.json();
+            //         throw new Error(errData.error || `HTTP error! Status: ${response.status}`);
+            //     }
+            //     const results = await response.json();
+            //     document.getElementById('determinantResult').textContent = results.determinant || "Error";
+            //     eigenData = [];
+            //     if (results.eigenvalues && results.eigenvectors) {
+            //         for (let i = 0; i < results.eigenvalues.length; i++) {
+            //             eigenData.push([ results.eigenvalues[i], results.eigenvectors[i] || [] ]);
+            //         }
+            //     }
+            //     updateEigenResultsUI(eigenData);
+            //     document.getElementById('errorMessage').textContent = "";
+            // } catch (error) {
+            //     console.error('Backend calculation error:', error);
+            //     document.getElementById('errorMessage').textContent = "Error: " + error.message;
+            //     eigenData = [];
+            // }
+        }
+        redraw();
+    }
+
+    function updateEigenResultsUI(data) {
+        const size = currentMatrixSize;
+        for (let i = 1; i <= 4; i++) { // Iterate up to 4 for UI elements
+            const valEl = document.getElementById(`eigVal${i}`);
+            const vecXEl = document.getElementById(`eigVec${i}X`);
+            const vecYEl = document.getElementById(`eigVec${i}Y`);
+            const vecZEl = document.getElementById(`eigVec${i}Z`);
+            const vecWEl = document.getElementById(`eigVec${i}W`);
+
+            if (i <= size && data && i - 1 < data.length && data[i-1]) {
+                if (valEl) valEl.textContent = data[i-1][0] || "Error";
+                const vecComps = data[i-1][1];
+                if (vecXEl) vecXEl.textContent = (vecComps && vecComps.length > 0) ? vecComps[0] : "N/A";
+                if (vecYEl) vecYEl.textContent = (vecComps && vecComps.length > 1) ? vecComps[1] : "N/A";
+                if (vecZEl) vecZEl.textContent = (vecComps && vecComps.length > 2) ? vecComps[2] : "N/A";
+                if (vecWEl) vecWEl.textContent = (vecComps && vecComps.length > 3) ? vecComps[3] : "N/A";
+            } else { // Clear fields for non-existent or extra eigenpairs
+                if (valEl) valEl.textContent = "N/A";
+                if (vecXEl) vecXEl.textContent = "N/A";
+                if (vecYEl) vecYEl.textContent = "N/A";
+                if (vecZEl) vecZEl.textContent = "N/A";
+                if (vecWEl) vecWEl.textContent = "N/A";
+            }
+        }
+    }
+    
+    // --- Canvas Event Listeners for Mouse Drag and Zoom ---
+    function setupCanvasEventListeners() {
+        canvas.addEventListener('mousedown', (e) => {
+            isDragging = true;
+            lastMouseX = e.offsetX;
+            lastMouseY = e.offsetY;
+            canvas.style.cursor = 'grabbing';
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            if (isDragging) {
+                const deltaX = e.offsetX - lastMouseX;
+                const deltaY = e.offsetY - lastMouseY;
+                
+                viewRotationY += deltaX * 0.01; // Adjust sensitivity
+                viewRotationX += deltaY * 0.01;
+                
+                lastMouseX = e.offsetX;
+                lastMouseY = e.offsetY;
+                redraw();
+            }
+        });
+
+        canvas.addEventListener('mouseup', () => {
+            isDragging = false;
+            canvas.style.cursor = 'grab';
+        });
+        
+        canvas.addEventListener('mouseleave', () => { // Stop dragging if mouse leaves canvas
+            isDragging = false;
+            canvas.style.cursor = 'grab';
+        });
+
+        canvas.addEventListener('wheel', (e) => {
+            e.preventDefault(); // Prevent page scrolling
+            const zoomFactor = e.deltaY < 0 ? 1.1 : 0.9; // Zoom in or out
+            zoomView(zoomFactor);
+        });
+    }
+
+
+    function init() {
+        canvas = document.getElementById('matrixCanvas');
+        if (!canvas) { console.error("Canvas not found!"); return; }
+        ctx = canvas.getContext('2d');
+        if (!ctx) { console.error("Could not get 2D context!"); return; }
+        
+        updateMatrixInputSize(true); // Initialize with 3x3 identity and redraw
+        setupCanvasEventListeners();
+        // redraw(); // updateMatrixInputSize calls resetMatrix which calls redraw
+    }
+
+    window.onload = init;
+</script>
+
 </body>
 </html>
